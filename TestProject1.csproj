@@ -26,4 +26,13 @@
     <Using Include="System.Threading.Tasks" />
   </ItemGroup>
 
-  </Project>
+  <ItemGroup>
+    <Folder Include="Features\" />
+    <Folder Include="Hooks\" />
+    <Folder Include="Pages\" />
+    <Folder Include="StepDefinitions\" />
+    <Folder Include="TestData\" />
+    <Folder Include="Utilities\" />
+  </ItemGroup>
+
+</Project>
