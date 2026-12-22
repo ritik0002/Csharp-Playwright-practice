@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="RagApp.Api/RagApp.Api.csproj" />
   <Project Path="TestProject1.csproj" />
 </Solution>
+

@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG Help Desk</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f3f5f8; color: #172033; }
+    body { margin: 0; }
+    main { max-width: 860px; margin: 36px auto; padding: 0 20px; }
+    h1 { margin-bottom: 4px; }
+    .subtle { color: #657187; }
+    .panel, .message { background: white; border: 1px solid #dce2eb; border-radius: 12px; padding: 16px; margin: 14px 0; }
+    #messages { min-height: 240px; }
+    .message.user { border-color: #9bbaf2; margin-left: 12%; }
+    .message.assistant { margin-right: 12%; }
+    .sources { color: #42526b; font-size: .9rem; margin-top: 10px; }
+    form { display: flex; gap: 8px; }
+    input[type=text] { flex: 1; padding: 12px; border: 1px solid #aeb8c8; border-radius: 8px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #2359b2; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #error { color: #a32121; min-height: 1.4em; }
+    li { margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RAG Help Desk</h1>
+    <p class="subtle">Ask questions grounded in the uploaded support documents. Answers show their sources.</p>
+    <section class="panel" aria-labelledby="docs-heading">
+      <h2 id="docs-heading">Knowledge base</h2>
+      <ul id="documents" aria-label="Available documents"></ul>
+      <form id="upload-form">
+        <label for="document-file">Add a text or Markdown document</label>
+        <input id="document-file" name="file" type="file" accept=".txt,.md,text/plain,text/markdown" required>
+        <button type="submit">Upload</button>
+      </form>
+    </section>
+    <section class="panel" aria-labelledby="chat-heading">
+      <h2 id="chat-heading">Chat</h2>
+      <div id="messages" aria-live="polite"></div>
+      <form id="chat-form">
+        <label class="subtle" for="question">Your question</label>
+        <input id="question" type="text" placeholder="How long do returns take?" autocomplete="off" required>
+        <button id="send" type="submit">Ask</button>
+      </form>
+      <p id="error" role="alert"></p>
+    </section>
+  </main>
+  <script>
+    const messages = [];
+    const list = document.querySelector('#documents');
+    const messageArea = document.querySelector('#messages');
+    const errorArea = document.querySelector('#error');
+
+    async function refreshDocuments() {
+      const response = await fetch('/api/documents');
+      if (!response.ok) throw new Error('Could not load documents.');
+      const documents = await response.json();
+      list.replaceChildren(...documents.map(documentInfo => {
+        const item = document.createElement('li');
+        item.textContent = documentInfo.name;
+        return item;
+      }));
+    }
+
+    function showMessage(role, text, sources = []) {
+      const card = document.createElement('article');
+      card.className = `message ${role}`;
+      const body = document.createElement('p');
+      body.textContent = text;
+      card.append(body);
+      if (sources.length) {
+        const citations = document.createElement('p');
+        citations.className = 'sources';
+        citations.textContent = `Sources: ${sources.map(source => source.document).join(', ')}`;
+        card.append(citations);
+      }
+      messageArea.append(card);
+    }
+
+    document.querySelector('#chat-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      errorArea.textContent = '';
+      const input = document.querySelector('#question');
+      const button = document.querySelector('#send');
+      const question = input.value.trim();
+      if (!question) return;
+      showMessage('user', question);
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: question, history: messages })
+        });
+        const responseText = await response.text();
+        let result;
+        try {
+          result = responseText ? JSON.parse(responseText) : {};
+        } catch {
+          throw new Error(response.ok
+            ? 'The server returned an invalid response.'
+            : `The server returned an error (${response.status}). Check the app terminal for details.`);
+        }
+        if (!response.ok) throw new Error(result.detail || result.error || 'The chat request failed.');
+        showMessage('assistant', result.answer, result.sources);
+        messages.push({ role: 'user', content: question }, { role: 'assistant', content: result.answer });
+        input.value = '';
+      } catch (error) {
+        errorArea.textContent = error.message;
+      } finally {
+        button.disabled = false;
+        input.focus();
+      }
+    });
+
+    document.querySelector('#upload-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      errorArea.textContent = '';
+      const input = document.querySelector('#document-file');
+      if (!input.files.length) return;
+      const data = new FormData();
+      data.append('file', input.files[0]);
+      try {
+        const response = await fetch('/api/documents', { method: 'POST', body: data });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'The document upload failed.');
+        await refreshDocuments();
+        input.value = '';
+      } catch (error) {
+        errorArea.textContent = error.message;
+      }
+    });
+
+    refreshDocuments().catch(error => { errorArea.textContent = error.message; });
+  </script>
+</body>
+</html>

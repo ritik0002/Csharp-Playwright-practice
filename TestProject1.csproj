@@ -33,11 +33,15 @@
 
   <ItemGroup>
     <Folder Include="TestData\" />
+    <Compile Remove="RagDemo\**\*.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="RagApp.Api\RagApp.Api.csproj" />
-    <Compile Remove="RagApp.Api\**\*.cs" />
+    <ReqnrollFeatureFile Remove="Features\inventory.feature" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include=".vs\mcp.json" />
   </ItemGroup>
 
 </Project>
